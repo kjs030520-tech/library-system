@@ -1,0 +1,7 @@
+# Node 모듈
+backend/node_modules/
+
+# 환경 변수 (비밀번호 등)
+backend/.env
+
+.DS_Store

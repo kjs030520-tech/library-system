@@ -1,0 +1,27 @@
+body { font-family: 'Malgun Gothic', sans-serif; background-color: #f4f6f9; padding: 20px; }
+.container { max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+h1 { text-align: center; color: #333; }
+input { display: block; width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+button { padding: 10px 20px; border: none; background-color: #007bff; color: white; cursor: pointer; border-radius: 4px; }
+button:hover { background-color: #0056b3; }
+#seat-grid { 
+    display: grid; 
+    grid-template-columns: repeat(5, 1fr); /* 5열로 배치 */
+    gap: 12px; 
+    margin-top: 20px; 
+}
+.seat { 
+    padding: 15px 5px; 
+    text-align: center; 
+    border: 2px solid #ddd; 
+    border-radius: 6px; 
+    cursor: pointer; 
+    font-weight: bold; 
+    font-size: 13px;
+    transition: all 0.2s ease;
+}
+.available { background-color: #e2f0d9; border-color: #70ad47; color: #385723; }
+.available:hover { background-color: #d2e8c4; }
+.occupied { background-color: #f2f2f2; border-color: #ccc; color: #999; cursor: not-allowed; }
+/* 내가 현재 예약한 좌석의 스타일 */
+.my-seat { background-color: #deebf7; border-color: #2f5597; color: #1f3864; cursor: default; }

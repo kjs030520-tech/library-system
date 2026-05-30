@@ -1,0 +1,7 @@
+{
+  "name": "library-frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "echo 'Frontend is static'"
+  }
+}

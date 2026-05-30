@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  postgres-db:
+    image: postgres:15
+    container_name: library_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: library_admin
+      POSTGRES_PASSWORD: 1234
+      POSTGRES_DB: library_db
+      TZ: Asia/Seoul
+    ports:
+      - "5432:5432"
+    volumes:
+      # 여기가 핵심입니다! 
+      # 컨테이너가 처음 생성될 때 database 폴더의 schema.sql을 읽어서 자동으로 테이블을 세팅합니다.
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/init.sql
