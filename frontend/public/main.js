@@ -65,40 +65,68 @@ async function loadSeats() {
     seats.forEach(seat => {
         const div = document.createElement('div');
         
-        // 현재 로그인한 유저가 예약한 좌석인지 체크
         const isMySeat = currentUser && seat.reserved_by === currentUser.user_id;
+        const isAdmin = currentUser && currentUser.username === 'admin'; // 관리자 여부 체크
         
         if (seat.is_available) {
-            // 1. 빈 좌석인 경우
             div.className = 'seat available';
             div.innerText = `${seat.seat_id}번\n(공석)`;
             div.onclick = () => reserveSeat(seat.seat_id);
+            
         } else if (isMySeat) {
-            // 2. 내가 예약한 좌석인 경우 -> 반납 버튼 활성화
             div.className = 'seat my-seat';
             div.innerText = `${seat.seat_id}번\n(내 자리)\n`;
             
             const returnBtn = document.createElement('button');
             returnBtn.innerText = '반납';
-            returnBtn.style.marginTop = '8px';
-            returnBtn.style.padding = '3px 8px';
-            returnBtn.style.fontSize = '11px';
-            returnBtn.style.backgroundColor = '#dc3545'; // 빨간색 버튼
-            
-            returnBtn.onclick = (e) => {
-                e.stopPropagation(); // 부모 div의 클릭 이벤트 전파 차단
-                returnSeat(seat.seat_id);
-            };
+            // ... (기존 내 자리 반납 버튼 스타일 적용) ...
+            returnBtn.onclick = (e) => { e.stopPropagation(); returnSeat(seat.seat_id); };
             div.appendChild(returnBtn);
+            
         } else {
-            // 3. 다른 사람이 예약한 좌석인 경우
             div.className = 'seat occupied';
-            div.innerText = `${seat.seat_id}번\n(사용중)`;
+            div.innerText = `${seat.seat_id}번\n(${seat.reserved_username}님)\n`;
+            
+            // ★ 관리자 계정일 경우, 다른 사람이 쓰는 자리에도 '강제 반납' 버튼 추가 ★
+            if (isAdmin) {
+                const forceReturnBtn = document.createElement('button');
+                forceReturnBtn.innerText = '강제 반납';
+                forceReturnBtn.style.marginTop = '8px';
+                forceReturnBtn.style.padding = '3px 8px';
+                forceReturnBtn.style.fontSize = '11px';
+                forceReturnBtn.style.backgroundColor = '#000'; // 검은색 버튼으로 구별
+                forceReturnBtn.style.color = '#fff';
+                forceReturnBtn.style.border = 'none';
+                forceReturnBtn.style.borderRadius = '4px';
+                forceReturnBtn.style.cursor = 'pointer';
+                
+                forceReturnBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    forceReturnSeat(seat.seat_id);
+                };
+                div.appendChild(forceReturnBtn);
+            }
         }
         
         grid.appendChild(div);
     });
 }
+
+// 아래쪽에 관리자 전용 강제 반납 호출 함수를 추가합니다.
+async function forceReturnSeat(seatId) {
+    if (!confirm(`[관리자 권한] ${seatId}번 좌석을 강제로 반납시키겠습니까?`)) return;
+    
+    const res = await fetch(`${API_URL}/admin/force-return`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminId: currentUser.username, seatId }) // adminId 전송
+    });
+    const data = await res.json();
+    
+    alert(data.message);
+    loadSeats();
+}
+
 
 // 아래쪽에 반납 처리 함수를 새로 추가하세요.
 async function returnSeat(seatId) {

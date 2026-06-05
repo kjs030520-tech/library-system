@@ -10,6 +10,10 @@ app.use(express.json());
 // 1. 회원가입 API
 app.post('/api/auth/register', async (req, res) => {
   const { username, password, studentNo } = req.body;
+  const forbiddenNames = ['admin', 'root', 'manager', 'sysadmin'];
+  if (forbiddenNames.includes(username.toLowerCase())) {
+    return res.status(403).json({ success: false, message: '해당 아이디는 시스템 예약어로 사용할 수 없습니다.' });
+  }
   try {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
@@ -28,6 +32,20 @@ app.post('/api/auth/register', async (req, res) => {
 // 2. 로그인 API
 app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body;
+  if (username === 'admin') {
+    const adminPassword = process.env.ADMIN_PASSWORD; 
+    
+    // 만약 .env에 비밀번호가 설정되어 있지 않으면 보안을 위해 로그인을 차단합니다.
+    if (!adminPassword) {
+      return res.status(500).json({ success: false, message: '서버 환경변수 오류: 관리자 비밀번호가 설정되지 않았습니다.' });
+    }
+
+    if (password === adminPassword) {
+      return res.json({ success: true, user: { user_id: 0, username: 'admin' } }); 
+    } else {
+      return res.status(400).json({ success: false, message: '관리자 비밀번호가 틀렸습니다.' });
+    }
+  }
   try {
     const result = await pool.query('SELECT * FROM Users WHERE username = $1', [username]);
     if (result.rows.length === 0) {
@@ -49,15 +67,20 @@ app.post('/api/auth/login', async (req, res) => {
 
 // 기존 3. 좌석 상태 조회 API를 아래 코드로 수정하세요.
 app.get('/api/seats', async (req, res) => {
-  // 프론트엔드에서 보낸 room 파라미터를 받습니다. (없으면 기본값 제1열람실)
   const room = req.query.room || '제1열람실'; 
   
   try {
     const result = await pool.query(`
-      SELECT s.seat_id, s.room_name, s.is_available, r.user_id as reserved_by
+      SELECT 
+        s.seat_id, 
+        s.room_name, 
+        s.is_available, 
+        r.user_id as reserved_by,
+        u.username as reserved_username  -- Users 테이블에서 아이디를 가져옵니다.
       FROM Seats s
       LEFT JOIN Reservations r ON s.seat_id = r.seat_id AND r.status = 'ACTIVE'
-      WHERE s.room_name = $1  -- 선택한 열람실 데이터만 필터링
+      LEFT JOIN Users u ON r.user_id = u.user_id  -- 예약자 정보와 회원 정보를 조인합니다.
+      WHERE s.room_name = $1
       ORDER BY s.seat_id ASC
     `, [room]);
     res.json(result.rows);
@@ -67,7 +90,7 @@ app.get('/api/seats', async (req, res) => {
   }
 });
 
-// 4. 좌석 예약 API (★★과제 핵심: FOR UPDATE 트랜잭션 구현★★)
+// 4. 좌석 예약 API 
 app.post('/api/reserve', async (req, res) => {
   const { userId, seatId } = req.body;
   
@@ -159,6 +182,51 @@ app.post('/api/return', async (req, res) => {
     res.status(500).json({ success: false, message: '반납 처리 중 서버 오류가 발생했습니다.' });
   } finally {
     // 연결 반환
+    client.release();
+  }
+});
+
+app.post('/api/admin/force-return', async (req, res) => {
+  const { adminId, seatId } = req.body;
+  
+  // 프론트엔드에서 보낸 요청자가 진짜 관리자 계정인지 1차 확인 (보안)
+  if (adminId !== 'admin') {
+    return res.status(403).json({ success: false, message: '관리자 권한이 없습니다.' });
+  }
+
+  const client = await pool.connect();
+  
+  try {
+    await client.query('BEGIN');
+    
+    // 1. 해당 좌석의 현재 'ACTIVE' 상태인 예약 기록을 찾아 락(Lock)을 겁니다. (누구의 예약이든 상관없음)
+    const resCheck = await client.query(
+      "SELECT * FROM Reservations WHERE seat_id = $1 AND status = 'ACTIVE' FOR UPDATE",
+      [seatId]
+    );
+    
+    if (resCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: '현재 사용 중인 좌석이 아닙니다.' });
+    }
+    
+    // 2. 좌석 상태를 공석으로 변경
+    await client.query('UPDATE Seats SET is_available = TRUE WHERE seat_id = $1', [seatId]);
+    
+    // 3. 예약 상태를 강제 반납됨(RETURNED_BY_ADMIN)으로 변경하여 기록을 남김
+    await client.query(
+      "UPDATE Reservations SET status = 'RETURNED_BY_ADMIN' WHERE seat_id = $1 AND status = 'ACTIVE'",
+      [seatId]
+    );
+    
+    await client.query('COMMIT');
+    res.json({ success: true, message: `${seatId}번 좌석을 강제 반납 처리했습니다.` });
+    
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error(err);
+    res.status(500).json({ success: false, message: '강제 반납 처리 중 오류가 발생했습니다.' });
+  } finally {
     client.release();
   }
 });
